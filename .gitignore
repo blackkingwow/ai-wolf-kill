@@ -1,0 +1,32 @@
+# === Python ===
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.pytest_cache/
+
+# === Environment & Secrets ===
+.env
+.env.*
+*.key
+secret*
+!secret*.md
+
+# === IDE ===
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# === OS ===
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# === Superpowers (brainstorming cache) ===
+.superpowers/
+
+# === Misc ===
+*.log

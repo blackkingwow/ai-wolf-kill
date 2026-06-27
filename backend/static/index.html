@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🐺 AI狼人杀</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Microsoft YaHei', sans-serif;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            min-height: 100vh;
+        }
+        :root {
+            --bg-panel: #16213e;
+            --color-red: #e94560;
+            --color-purple: #7c4dff;
+            --color-cyan: #03dac6;
+            --color-green: #4caf50;
+            --color-gold: #ffd700;
+            --text-muted: #888;
+        }
+
+        /* 选职业 */
+        #role-select { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; }
+        .role-cards { display: flex; gap: 24px; margin-bottom: 24px; }
+        .role-card { width: 180px; padding: 24px; border-radius: 12px; text-align: center; cursor: pointer; border: 2px solid transparent; }
+        .role-card:hover { transform: translateY(-4px); }
+        .role-card.werewolf { background: linear-gradient(135deg, #3a1a1a, #5a2a2a); border-color: var(--color-red); }
+        .role-card.seer { background: linear-gradient(135deg, #1a1a3a, #2a2a5a); border-color: var(--color-purple); }
+        .role-card.villager { background: linear-gradient(135deg, #1a2a1a, #2a3a2a); border-color: var(--color-green); }
+        .role-card .icon { font-size: 48px; margin-bottom: 12px; }
+        .role-card .name { font-size: 20px; font-weight: bold; margin-bottom: 8px; }
+        .api-input { margin-top: 24px; display: flex; gap: 12px; }
+        .api-input input { background: var(--bg-panel); border: 1px solid #333; color: white; padding: 10px 16px; border-radius: 6px; width: 300px; }
+
+        /* 身份确认 */
+        #identity-confirm { display: none; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; }
+        .identity-card { background: var(--bg-panel); padding: 40px 60px; border-radius: 16px; text-align: center; border: 2px solid var(--color-cyan); }
+        .identity-card .icon { font-size: 64px; margin-bottom: 16px; }
+
+        /* 主游戏 */
+        #game-main { display: none; height: 100vh; padding: 12px; gap: 12px; }
+        #game-main.show { display: flex; }
+        .left-panel { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+        .right-panel { width: 300px; display: flex; flex-direction: column; gap: 12px; flex-shrink: 0; }
+        .top-bar { background: var(--bg-panel); padding: 10px 16px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; }
+        .phase-badge { background: var(--color-red); color: white; padding: 4px 12px; border-radius: 12px; font-size: 12px; }
+        .role-grid { background: var(--bg-panel); padding: 12px; border-radius: 8px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .role-tile { background: #0f3460; padding: 10px; border-radius: 8px; text-align: center; }
+        .role-tile.dead { opacity: 0.4; background: #1a1a1a; }
+        .role-tile.you { border: 2px solid var(--color-cyan); }
+        .role-tile.partner { border: 2px solid var(--color-red); }
+        .speech-log { background: var(--bg-panel); flex: 1; padding: 12px; border-radius: 8px; overflow-y: auto; font-size: 13px; line-height: 1.6; }
+        .speech-log .system { color: var(--color-red); }
+        .speech-log .speaker { color: var(--color-gold); }
+
+        /* 右侧信息区 */
+        .info-box { background: var(--bg-panel); padding: 16px; border-radius: 8px; border: 1px solid #2a3a5a; }
+        .info-box .title { font-size: 11px; color: var(--color-cyan); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; }
+        .info-box .role-name { font-size: 22px; font-weight: bold; margin-bottom: 4px; }
+        .info-box .role-name.wolf { color: var(--color-red); }
+        .info-box .role-name.seer { color: var(--color-purple); }
+        .info-box .role-name.villager { color: var(--color-green); }
+        .info-box .partner-info { font-size: 13px; color: var(--color-red); margin-top: 6px; }
+        .info-box .check-info { font-size: 13px; color: #b0b0ff; margin-top: 6px; line-height: 1.6; }
+        /* 操作区 */
+        .action-area { background: var(--bg-panel); flex: 1; padding: 16px; border-radius: 8px; display: flex; flex-direction: column; gap: 12px; border: 1px solid #2a3a5a; }
+        .target-grid { display: flex; gap: 8px; flex-wrap: wrap; }
+        .target-btn { background: #0f3460; padding: 8px 14px; border-radius: 8px; cursor: pointer; border: 2px solid transparent; color: white; }
+        .target-btn.selected { border-color: var(--color-red); background: var(--color-red); }
+        .action-btn { padding: 12px; border-radius: 8px; border: none; font-size: 15px; font-weight: bold; cursor: pointer; margin-top: auto; }
+        .action-btn.red { background: var(--color-red); color: white; }
+        .action-btn.purple { background: var(--color-purple); color: white; }
+        .action-btn.cyan { background: var(--color-cyan); color: #000; }
+        .speech-input { background: #0f3460; border: 1px solid var(--color-cyan); padding: 10px; border-radius: 6px; color: white; font-size: 13px; resize: none; flex: 1; font-family: inherit; min-height: 80px; }
+        .waiting-area { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; }
+        .waiting-area .icon { font-size: 48px; margin-bottom: 12px; }
+        .pulse { width: 8px; height: 8px; background: var(--color-red); border-radius: 50%; animation: pulse 1s infinite; display: inline-block; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+        /* GameOver */
+        #game-over { display: none; position: fixed; inset: 0; flex-direction: column; align-items: center; justify-content: center; z-index: 100; }
+        #game-over.win { background: rgba(26, 58, 26, 0.95); }
+        #game-over.lose { background: rgba(58, 26, 26, 0.95); }
+        #game-over .icon { font-size: 80px; margin-bottom: 16px; }
+        #game-over .title { font-size: 32px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <!-- 选职业 -->
+    <div id="role-select">
+        <h1>🐺 选择你的职业</h1>
+        <p style="color: var(--text-muted); margin-bottom: 32px;">剩余职业卡将随机分配给其他5名AI角色</p>
+        <div class="role-cards">
+            <div class="role-card werewolf" onclick="selectRole('WEREWOLF')">
+                <div class="icon">🐺</div>
+                <div class="name">狼人</div>
+                <div style="font-size:12px;color:var(--text-muted);">共2名 · 夜晚击杀</div>
+            </div>
+            <div class="role-card seer" onclick="selectRole('SEER')">
+                <div class="icon">🔮</div>
+                <div class="name">预言家</div>
+                <div style="font-size:12px;color:var(--text-muted);">共1名 · 查验身份</div>
+            </div>
+            <div class="role-card villager" onclick="selectRole('VILLAGER')">
+                <div class="icon">🧑</div>
+                <div class="name">平民</div>
+                <div style="font-size:12px;color:var(--text-muted);">共3名 · 推理找出狼人</div>
+            </div>
+        </div>
+        <div class="api-input">
+            <input type="password" id="api-key" placeholder="输入 DeepSeek API Key">
+        </div>
+    </div>
+
+    <!-- 身份确认 -->
+    <div id="identity-confirm">
+        <div class="identity-card">
+            <div class="icon" id="confirm-icon">🦉</div>
+            <div style="font-size:24px;">你是 <span id="confirm-id">3号</span></div>
+            <div style="font-size:18px;color:var(--color-cyan);margin-top:8px;">职业: <span id="confirm-role">预言家</span></div>
+        </div>
+    </div>
+
+    <!-- 主游戏 -->
+    <div id="game-main">
+        <div class="left-panel">
+            <div class="top-bar">
+                <span style="color:var(--color-red);font-weight:bold;">🐺 狼人杀</span>
+                <span class="phase-badge" id="phase-badge">初始化</span>
+                <span style="color:var(--text-muted);font-size:12px;" id="game-info">第0轮 · 存活 6/6</span>
+            </div>
+            <div class="role-grid" id="role-grid"></div>
+            <div class="speech-log" id="speech-log"></div>
+        </div>
+        <div class="right-panel">
+            <div class="info-box">
+                <div class="title" id="info-title">📋 我的信息</div>
+                <div class="role-name" id="my-role">---</div>
+                <div class="partner-info" id="partner-info"></div>
+                <div class="check-info" id="check-record"></div>
+            </div>
+            <div class="action-area" id="action-area">
+                <div class="waiting-area">
+                    <div class="icon">⏳</div>
+                    <div style="color:var(--text-muted);">等待中</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- GameOver -->
+    <div id="game-over">
+        <div class="icon" id="over-icon">🏆</div>
+        <div class="title" id="over-title">游戏结束</div>
+        <div id="over-reason" style="color:var(--text-muted);margin-top:8px;"></div>
+    </div>
+
+    <script>
+        const API = '';
+        let gameState = null;
+        let selectedTarget = null;
+        let lastPendingAction = null;  // 追踪pending_action变化
+        let isWaitingForAction = false;
+
+        // 选职业
+        async function selectRole(role) {
+            const apiKey = document.getElementById('api-key').value;
+            if (!apiKey) { alert('请输入API Key'); return; }
+
+            const res = await fetch(`${API}/api/init`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ api_key: apiKey, player_role: role })
+            });
+            const data = await res.json();
+
+            document.getElementById('role-select').style.display = 'none';
+            document.getElementById('identity-confirm').style.display = 'flex';
+            document.getElementById('confirm-id').textContent = `${data.player_id}号`;
+            document.getElementById('confirm-role').textContent = data.player_role;
+            document.getElementById('confirm-icon').textContent = {WEREWOLF:'🐺',SEER:'🔮',VILLAGER:'🧑'}[data.player_role] || '🧑';
+
+            setTimeout(() => {
+                document.getElementById('identity-confirm').style.display = 'none';
+                document.getElementById('game-main').classList.add('show');
+                document.getElementById('my-role').textContent = {WEREWOLF:'🐺 狼人',SEER:'🔮 预言家',VILLAGER:'🧑 平民'}[data.player_role] || data.player_role;
+                fetch(`${API}/api/run`, { method: 'POST' });
+                startPolling();
+            }, 2000);
+        }
+
+        // 轮询 - 3秒一次
+        function startPolling() {
+            setInterval(updateState, 3000);
+        }
+
+        async function updateState() {
+            try {
+                const res = await fetch(`${API}/api/state`);
+                gameState = await res.json();
+
+                // 检查游戏是否结束
+                if (gameState.phase === 'GAME_OVER') {
+                    showGameOver();
+                    return;
+                }
+
+                renderLeftPanel();   // 左侧总是更新
+                renderRightPanel();  // 右侧按需更新
+            } catch(e) {}
+        }
+
+        function showGameOver() {
+            const overDiv = document.getElementById('game-over');
+            const playerRole = gameState.player_role;
+            const aliveWolves = Object.entries(gameState.role_assignments)
+                .filter(([id, role]) => role === 'WEREWOLF' && gameState.alive_roles.includes(parseInt(id)))
+                .length;
+
+            // 判断胜负
+            const wolvesWin = aliveWolves === 0 ? false : aliveWolves >= gameState.alive_roles.length - aliveWolves;
+            const playerIsWolf = playerRole === 'WEREWOLF';
+            const playerWins = wolvesWin ? playerIsWolf : !playerIsWolf;
+
+            overDiv.className = playerWins ? 'win' : 'lose';
+            overDiv.style.display = 'flex';
+            document.getElementById('over-icon').textContent = playerWins ? '🏆' : '💀';
+            document.getElementById('over-title').textContent = playerWins ? '你赢了！' : '你输了！';
+            document.getElementById('over-reason').textContent = wolvesWin ? '狼人阵营胜利' : '好人阵营胜利';
+        }
+
+        // 左侧面板 - 总是更新
+        function renderLeftPanel() {
+            if (!gameState) return;
+
+            document.getElementById('phase-badge').textContent = translatePhase(gameState.phase);
+            document.getElementById('game-info').textContent = `第${gameState.round_number}轮 · 存活 ${gameState.alive_roles.length}/6`;
+            renderRoleGrid();
+            renderSpeechLog();
+        }
+
+        // 右侧面板 - 只在pending_action变化时更新操作区
+        function renderRightPanel() {
+            if (!gameState) return;
+
+            // 更新角色信息
+            const roleName = gameState.player_role;
+            const roleEl = document.getElementById('my-role');
+            const iconMap = { WEREWOLF: '🐺', SEER: '🔮', VILLAGER: '🧑' };
+            const nameMap = { WEREWOLF: '狼人', SEER: '预言家', VILLAGER: '平民' };
+            roleEl.textContent = `${iconMap[roleName] || '?'} ${nameMap[roleName] || roleName}`;
+            roleEl.className = `role-name ${roleName.toLowerCase()}`;
+
+            // 更新同伴信息
+            if (gameState.wolf_partners && gameState.wolf_partners.length > 0) {
+                document.getElementById('partner-info').textContent = `🐺 同伴: ${gameState.wolf_partners.join(', ')}号`;
+            } else {
+                document.getElementById('partner-info').textContent = '';
+            }
+
+            // 显示查验记录（从私人记忆中提取）
+            const privateMem = gameState.memory_context.private || [];
+            const checks = privateMem.filter(m => m.event === 'check_result');
+            const checkEl = document.getElementById('check-record');
+            if (checkEl && checks.length > 0) {
+                checkEl.innerHTML = checks.map(c => {
+                    const label = c.result === 'WEREWOLF' ? '🐺 坏人(狼人)' : c.result === 'SEER' ? '🔮 预言家' : '🧑 好人(平民)';
+                    return `🔍 第${c.target}号 → ${label}`;
+                }).join('<br>');
+            } else if (checkEl) {
+                checkEl.textContent = '';
+            }
+
+            // 检查pending_action是否变化
+            const currentAction = gameState.pending_action;
+            const actionChanged = JSON.stringify(currentAction) !== JSON.stringify(lastPendingAction);
+
+            if (actionChanged) {
+                lastPendingAction = currentAction;
+                selectedTarget = null;  // 重置选中
+                renderActionArea();
+            }
+        }
+
+        function renderRoleGrid() {
+            const grid = document.getElementById('role-grid');
+            const partners = gameState.wolf_partners || [];
+
+            grid.innerHTML = '';
+            for (let i = 1; i <= 6; i++) {
+                const alive = gameState.alive_roles.includes(i);
+                const isYou = i === gameState.player_id;
+                const isPartner = partners.includes(i);
+
+                const tile = document.createElement('div');
+                tile.className = `role-tile${alive ? '' : ' dead'}${isYou ? ' you' : ''}${isPartner ? ' partner' : ''}`;
+                tile.innerHTML = `
+                    <div style="font-size:11px;color:var(--text-muted);">${i}号${isYou ? '(你)' : ''}${isPartner ? '🐺' : ''}</div>
+                    <div style="font-size:28px;margin:6px 0;">${alive ? (isYou ? '🦉' : '🧑') : '💀'}</div>
+                    <div style="font-size:10px;color:var(--text-muted);">${alive ? '存活' : '死亡'}</div>
+                `;
+                grid.appendChild(tile);
+            }
+        }
+
+        function renderSpeechLog() {
+            const log = document.getElementById('speech-log');
+            const mem = gameState.memory_context.public || [];
+
+            log.innerHTML = mem.map(m => {
+                if (m.event === 'death') return `<div><span class="system">[系统]</span> 昨晚 ${m.victim}号 死亡</div>`;
+                if (m.event === 'safe_night') return `<div><span class="system">[系统]</span> 平安夜</div>`;
+                if (m.event === 'speech') return `<div><span class="speaker">${m.speaker}号:</span> ${escapeHtml(m.content)}</div>`;
+                if (m.event === 'vote') return `<div><span class="speaker">${m.voter}号</span> 投给 ${m.target || '弃权'}</div>`;
+                if (m.event === 'execution') return `<div><span class="system">[系统]</span> ${m.executed}号 被处决(${m.role_type})</div>`;
+                return '';
+            }).join('');
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function renderActionArea() {
+            const area = document.getElementById('action-area');
+            const action = gameState.pending_action;
+
+            if (!action) {
+                area.innerHTML = `<div class="waiting-area"><div class="icon">${getWaitIcon()}</div><div style="color:var(--text-muted);">${getWaitText()}</div><div style="margin-top:12px;"><span class="pulse"></span> 等待中</div></div>`;
+                return;
+            }
+
+            const type = action.type;
+            if (type === 'wolf_night') {
+                const sug = (action.data.suggestions || []).map(s => `${s.target}号: ${s.reason}`).join('<br>');
+                area.innerHTML = `
+                    <div style="color:var(--text-muted);font-size:12px;">🐺 选择击杀目标：</div>
+                    ${sug ? `<div style="background:#4a1a1a;padding:8px;border-radius:6px;font-size:11px;">${sug}</div>` : ''}
+                    <div class="target-grid" id="targets"></div>
+                    <button class="action-btn red" onclick="submitAction('wolf_night')">🗡 确认击杀</button>
+                `;
+            } else if (type === 'seer_night') {
+                area.innerHTML = `
+                    <div style="color:var(--text-muted);font-size:12px;">🔮 选择查验目标：</div>
+                    <div class="target-grid" id="targets"></div>
+                    <button class="action-btn purple" onclick="submitAction('seer_night')">🔍 确认查验</button>
+                `;
+            } else if (type === 'discussion') {
+                area.innerHTML = `
+                    <div style="color:var(--text-muted);font-size:12px;">💬 轮到你发言：</div>
+                    <textarea class="speech-input" id="speech-text" placeholder="输入发言内容..."></textarea>
+                    <button class="action-btn cyan" onclick="submitSpeech()">📤 发送发言</button>
+                `;
+            } else if (type === 'vote') {
+                area.innerHTML = `
+                    <div style="color:var(--text-muted);font-size:12px;">🗳 选择投票目标：</div>
+                    <div class="target-grid" id="targets"></div>
+                    <button class="action-btn red" onclick="submitAction('vote')">🗳 确认投票</button>
+                `;
+            }
+
+            // 渲染目标选择按钮
+            const targets = document.getElementById('targets');
+            if (targets) {
+                const alive = gameState.alive_roles.filter(id => id !== gameState.player_id);
+                targets.innerHTML = alive.map(id => `<div class="target-btn" onclick="selectTarget(${id}, this)">${id}号</div>`).join('');
+                if (type === 'vote') {
+                    targets.innerHTML += `<div class="target-btn" onclick="selectTarget(null, this)" style="background:#333;color:var(--text-muted);">弃权</div>`;
+                }
+            }
+        }
+
+        function selectTarget(id, el) {
+            selectedTarget = id;
+            document.querySelectorAll('.target-btn').forEach(b => b.classList.remove('selected'));
+            if (el) el.classList.add('selected');
+        }
+
+        async function submitAction(type) {
+            if (selectedTarget === undefined) { alert('请选择目标'); return; }
+            await fetch(`${API}/api/action`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action_type: type, target_id: selectedTarget })
+            });
+            selectedTarget = null;
+        }
+
+        async function submitSpeech() {
+            const text = document.getElementById('speech-text')?.value;
+            if (!text) return;
+            await fetch(`${API}/api/action`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action_type: 'discussion', content: text })
+            });
+        }
+
+        function translatePhase(p) {
+            return {INIT:'初始化',NIGHT_WOLF:'🐺 狼人夜',NIGHT_WOLF_RESOLVE:'结算中',NIGHT_SEER:'🔮 预言家夜',DAWN:'🌅 天亮',DISCUSSION:'💬 讨论',VOTE:'🗳 投票',VOTE_RESOLVE:'结算中',GAME_OVER:'结束'}[p] || p;
+        }
+
+        function getWaitIcon() {
+            const p = gameState?.phase;
+            if (p === 'NIGHT_WOLF' || p === 'NIGHT_SEER') return '🌙';
+            if (p === 'DISCUSSION') return '👂';
+            return '⏳';
+        }
+
+        function getWaitText() {
+            const p = gameState?.phase;
+            if (p === 'NIGHT_WOLF') return '等待狼人行动';
+            if (p === 'NIGHT_SEER') return '等待预言家查验';
+            if (p === 'DISCUSSION') return '等待其他角色发言';
+            if (p === 'VOTE') return '等待投票';
+            return '等待中';
+        }
+
+        function escapeHtml(s) {
+            return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        }
+    </script>
+</body>
+</html>
